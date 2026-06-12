@@ -1,0 +1,695 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <title>EDEN 학습 플래너</title>
+  <style>
+    :root {
+      --primary: #1a237e; --primary-l: #3949ab; --accent: #e65100;
+      --success: #2e7d32; --bg: #f0f2f5; --card: #fff;
+      --border: #e0e0e0; --text: #1a1a2e; --muted: #6b7280; --radius: 14px;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+    body { font-family: -apple-system, 'Noto Sans KR', 'Apple SD Gothic Neo', sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; padding-bottom: 76px; }
+
+    /* ===== 로딩 ===== */
+    #loading { position:fixed; inset:0; background:var(--primary); display:flex; flex-direction:column; align-items:center; justify-content:center; color:white; z-index:9999; }
+    #loading .logo { font-size:36px; font-weight:900; letter-spacing:-1px; margin-bottom:24px; }
+    .spinner { width:40px; height:40px; border:4px solid rgba(255,255,255,.3); border-top-color:white; border-radius:50%; animation:spin .8s linear infinite; }
+    @keyframes spin { to { transform:rotate(360deg); } }
+    #loading p { margin-top:14px; opacity:.75; font-size:14px; }
+
+    /* ===== 로그인 화면 ===== */
+    #loginScreen {
+      position:fixed; inset:0; background:var(--primary);
+      display:flex; flex-direction:column; align-items:center; justify-content:center;
+      z-index:500; padding:20px;
+    }
+    .login-box {
+      background:white; border-radius:20px; padding:32px 28px;
+      width:100%; max-width:380px; box-shadow:0 8px 32px rgba(0,0,0,.3);
+    }
+    .login-logo { font-size:28px; font-weight:900; color:var(--primary); text-align:center; margin-bottom:4px; }
+    .login-sub { font-size:13px; color:var(--muted); text-align:center; margin-bottom:28px; }
+    .login-label { font-size:12px; font-weight:700; color:#555; margin-bottom:5px; display:block; }
+    .login-input {
+      width:100%; padding:13px 14px; border:1.5px solid var(--border); border-radius:10px;
+      font-size:16px; font-family:inherit; margin-bottom:14px; transition:border-color .2s;
+    }
+    .login-input:focus { outline:none; border-color:var(--primary); }
+    .login-auto { display:flex; align-items:center; gap:8px; margin-bottom:18px; cursor:pointer; }
+    .login-auto input { width:18px; height:18px; accent-color:var(--primary); }
+    .login-auto span { font-size:14px; color:#555; }
+    .login-btn {
+      width:100%; background:var(--primary); color:white; border:none;
+      border-radius:12px; padding:15px; font-size:17px; font-weight:800;
+      cursor:pointer; font-family:inherit; transition:filter .15s;
+    }
+    .login-btn:hover { filter:brightness(.9); }
+    .login-btn:disabled { background:#aaa; cursor:not-allowed; }
+    .login-err { color:#c62828; font-size:13px; margin-top:12px; text-align:center; min-height:18px; }
+    .login-hint { font-size:12px; color:var(--muted); text-align:center; margin-top:14px; line-height:1.6; }
+
+    /* ===== 헤더 ===== */
+    .hdr { background:var(--primary); color:white; padding:14px 16px; position:sticky; top:0; z-index:50; }
+    .hdr-top { display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; }
+    .hdr-student { display:flex; align-items:center; gap:8px; }
+    .hdr-seat { background:rgba(255,255,255,.2); padding:3px 10px; border-radius:16px; font-size:13px; }
+    .hdr-name { font-size:19px; font-weight:800; }
+    .dday { background:var(--accent); padding:6px 14px; border-radius:16px; font-weight:800; font-size:16px; }
+    .hdr-date { font-size:13px; opacity:.8; margin-bottom:6px; }
+    .prog-row { display:flex; justify-content:space-between; font-size:12px; opacity:.85; margin-bottom:3px; }
+    .prog-bg { background:rgba(255,255,255,.2); height:6px; border-radius:3px; overflow:hidden; }
+    .prog-fill { height:100%; background:#69f0ae; border-radius:3px; transition:width .4s ease; }
+    .logout-btn { background:rgba(255,255,255,.15); color:white; border:none; border-radius:8px; padding:4px 10px; font-size:12px; cursor:pointer; }
+
+    /* ===== 네비 ===== */
+    .nav { display:flex; background:white; border-bottom:1px solid var(--border); }
+    .nav-tab { flex:1; padding:12px 6px; text-align:center; font-size:13px; color:var(--muted); cursor:pointer; border-bottom:3px solid transparent; transition:all .2s; user-select:none; }
+    .nav-tab.on { color:var(--primary); border-bottom-color:var(--primary); font-weight:700; }
+
+    /* ===== 섹션 ===== */
+    .sec { display:none; padding:14px; }
+    .sec.on { display:block; }
+
+    /* ===== 날짜 네비 ===== */
+    .date-nav { display:flex; justify-content:space-between; align-items:center; margin-bottom:14px; }
+    .nav-btn { background:white; border:1px solid var(--border); border-radius:8px; padding:8px 14px; font-size:20px; cursor:pointer; line-height:1; }
+    .date-lbl { font-size:16px; font-weight:700; }
+    .today-btn { background:var(--primary); color:white; border:none; border-radius:8px; padding:8px 14px; font-size:13px; font-weight:700; cursor:pointer; }
+
+    /* ===== 과제 카드 ===== */
+    .task-card { background:var(--card); border-radius:var(--radius); padding:14px; margin-bottom:12px; box-shadow:0 1px 6px rgba(0,0,0,.08); }
+    .task-subj { display:flex; align-items:center; gap:8px; margin-bottom:10px; }
+    .subj-dot { width:12px; height:12px; border-radius:50%; flex-shrink:0; }
+    .subj-name { font-size:15px; font-weight:700; flex:1; }
+    .task-row { display:flex; align-items:center; gap:12px; padding:12px; background:#f8f9fa; border-radius:10px; cursor:pointer; transition:background .15s; user-select:none; }
+    .task-row.checked { background:#e8f5e9; }
+    .chk { width:28px; height:28px; border-radius:8px; border:2px solid var(--border); display:flex; align-items:center; justify-content:center; flex-shrink:0; transition:all .2s; font-size:0; }
+    .task-row.checked .chk { background:var(--success); border-color:var(--success); font-size:18px; color:white; }
+    .task-body { flex:1; }
+    .task-range { font-size:17px; font-weight:700; }
+    .task-row.checked .task-range { text-decoration:line-through; color:var(--muted); }
+    .task-time { font-size:11px; color:var(--muted); margin-top:2px; }
+
+    /* ===== 빈 상태 ===== */
+    .empty { text-align:center; padding:48px 20px; color:var(--muted); }
+    .empty-ico { font-size:52px; margin-bottom:12px; }
+    .empty-txt { font-size:16px; }
+
+    /* ===== 달력 ===== */
+    .cal-wrap { background:white; border-radius:var(--radius); overflow:hidden; box-shadow:0 1px 6px rgba(0,0,0,.08); }
+    .cal-head { display:grid; grid-template-columns:repeat(7,1fr); background:var(--primary); }
+    .cal-hcell { padding:10px 2px; text-align:center; font-size:12px; font-weight:700; color:white; }
+    .cal-body { display:grid; grid-template-columns:repeat(7,1fr); }
+    .cal-day { border-right:1px solid var(--border); border-bottom:1px solid var(--border); min-height:64px; padding:5px 4px; cursor:pointer; transition:background .12s; }
+    .cal-day:hover { background:#f5f5f5; }
+    .cal-day.other { background:#fafafa; opacity:.5; }
+    .cal-day.is-today { background:#fff9e6; }
+    .cal-num { font-size:13px; font-weight:700; }
+    .cal-dday { font-size:9px; color:#43a047; font-weight:700; }
+    .cal-pbar { margin-top:4px; height:4px; background:#e0e0e0; border-radius:2px; overflow:hidden; }
+    .cal-pfill { height:100%; background:#43a047; border-radius:2px; }
+    .cal-cnt { font-size:9px; color:var(--muted); margin-top:2px; }
+
+    /* ===== 기록 ===== */
+    .hist-card { background:white; border-radius:12px; padding:14px; margin-bottom:10px; box-shadow:0 1px 4px rgba(0,0,0,.08); cursor:pointer; }
+    .hist-top { display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; }
+    .hist-date { font-weight:700; font-size:15px; }
+    .hist-status { font-weight:700; font-size:14px; }
+    .hist-bar-bg { height:4px; background:#e0e0e0; border-radius:2px; overflow:hidden; margin-bottom:8px; }
+    .hist-bar-fill { height:100%; border-radius:2px; }
+    .hist-tags { display:flex; flex-wrap:wrap; gap:5px; }
+    .hist-tag { font-size:11px; padding:3px 9px; border-radius:10px; }
+
+    /* ===== 저장 바 ===== */
+    .save-bar { position:fixed; bottom:0; left:0; right:0; background:white; border-top:1px solid var(--border); padding:12px 16px; z-index:50; }
+    .save-btn { width:100%; background:var(--primary); color:white; border:none; border-radius:12px; padding:14px; font-size:16px; font-weight:800; cursor:pointer; font-family:inherit; transition:background .2s; }
+    .save-btn:disabled { background:#ccc; cursor:not-allowed; }
+    .save-btn:not(:disabled):active { background:var(--primary-l); }
+
+    /* ===== 토스트 ===== */
+    #toast { position:fixed; bottom:86px; left:50%; transform:translateX(-50%); background:rgba(0,0,0,.8); color:white; padding:10px 20px; border-radius:20px; font-size:14px; opacity:0; transition:opacity .3s; z-index:200; white-space:nowrap; pointer-events:none; }
+    #toast.show { opacity:1; }
+
+    /* 달 네비 */
+    .month-nav { display:flex; justify-content:space-between; align-items:center; margin-bottom:14px; }
+    .month-lbl { font-size:16px; font-weight:700; }
+  </style>
+</head>
+<body>
+
+<!-- ===== 로딩 ===== -->
+<div id="loading">
+  <div class="logo">EDEN_MAP</div>
+  <div class="spinner"></div>
+  <p id="loadingMsg">불러오는 중...</p>
+</div>
+
+<!-- ===== 로그인 화면 ===== -->
+<div id="loginScreen" style="display:none">
+  <div class="login-box">
+    <div class="login-logo">EDEN_MAP</div>
+    <div class="login-sub">학습 플래너 로그인</div>
+
+    <label class="login-label">학원 코드 (선생님께 받은 코드)</label>
+    <input class="login-input" type="text" id="loginAdminId" placeholder="예: EDEN2026" autocomplete="off" />
+
+    <label class="login-label">이름</label>
+    <input class="login-input" type="text" id="loginName" placeholder="홍길동" autocomplete="name" />
+
+    <label class="login-label">비밀번호</label>
+    <input class="login-input" type="password" id="loginPw" placeholder="비밀번호 입력" autocomplete="current-password" />
+
+    <label class="login-auto">
+      <input type="checkbox" id="autoLogin" checked />
+      <span>자동 로그인 (다음에 바로 접속)</span>
+    </label>
+
+    <button class="login-btn" id="loginBtn" onclick="doLogin()">로그인</button>
+    <div class="login-err" id="loginErr"></div>
+    <div class="login-hint">이름과 비밀번호는 선생님이 공유한<br>구글시트에 있습니다</div>
+  </div>
+</div>
+
+<!-- ===== 토스트 ===== -->
+<div id="toast"></div>
+
+<!-- ===== 헤더 ===== -->
+<div class="hdr" id="hdr">
+  <div class="hdr-top">
+    <div class="hdr-student">
+      <span class="hdr-seat" id="hSeat">-</span>
+      <span class="hdr-name" id="hName">학생</span>
+    </div>
+    <div style="display:flex;align-items:center;gap:8px">
+      <span class="dday" id="hDday">D-?</span>
+      <button class="logout-btn" onclick="doLogout()">로그아웃</button>
+    </div>
+  </div>
+  <div class="hdr-date" id="hDate">--</div>
+  <div class="prog-row"><span id="pLabel">오늘 진도</span><span id="pPct">0%</span></div>
+  <div class="prog-bg"><div class="prog-fill" id="pFill" style="width:0%"></div></div>
+</div>
+
+<!-- ===== 탭 ===== -->
+<div class="nav">
+  <div class="nav-tab on" onclick="tab('today',this)">오늘 학습</div>
+  <div class="nav-tab" onclick="tab('cal',this)">달력</div>
+  <div class="nav-tab" onclick="tab('hist',this)">기록</div>
+</div>
+
+<!-- 오늘 -->
+<div class="sec on" id="sec-today">
+  <div class="date-nav">
+    <button class="nav-btn" onclick="shiftDay(-1)">‹</button>
+    <span class="date-lbl" id="dateLbl">--</span>
+    <button class="nav-btn" onclick="shiftDay(1)">›</button>
+    <button class="today-btn" onclick="gotoToday()">오늘</button>
+  </div>
+  <div id="taskList"></div>
+</div>
+
+<!-- 달력 -->
+<div class="sec" id="sec-cal">
+  <div class="month-nav">
+    <button class="nav-btn" onclick="shiftMonth(-1)">‹</button>
+    <span class="month-lbl" id="monthLbl">--</span>
+    <button class="nav-btn" onclick="shiftMonth(1)">›</button>
+  </div>
+  <div class="cal-wrap">
+    <div class="cal-head">
+      <div class="cal-hcell" style="color:#ef9a9a">일</div>
+      <div class="cal-hcell">월</div><div class="cal-hcell">화</div>
+      <div class="cal-hcell">수</div><div class="cal-hcell">목</div>
+      <div class="cal-hcell">금</div>
+      <div class="cal-hcell" style="color:#90caf9">토</div>
+    </div>
+    <div class="cal-body" id="calBody"></div>
+  </div>
+</div>
+
+<!-- 기록 -->
+<div class="sec" id="sec-hist">
+  <div id="histList"></div>
+</div>
+
+<!-- 저장 바 -->
+<div class="save-bar">
+  <button class="save-btn" id="saveBtn" onclick="saveAll()">저장하기</button>
+</div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+import { getFirestore, doc, collection, query, where, getDocs, onSnapshot, updateDoc } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+
+// ============================================================
+//  FIREBASE 설정
+// ============================================================
+const firebaseConfig = {
+  apiKey: "AIzaSyDY_LUPHpoVM0F12luHS3qofWQpg6rhXgI",
+  authDomain: "eden-planner-2601.firebaseapp.com",
+  projectId: "eden-planner-2601",
+  storageBucket: "eden-planner-2601.firebasestorage.app",
+  messagingSenderId: "533522124810",
+  appId: "1:533522124810:web:268216dd2a842312e80ff3",
+  measurementId: "G-4EX6DW1PRP"
+};
+
+// ============================================================
+//  구글시트 ID (학생 이름+비번 목록)
+// ============================================================
+const SHEET_ID = '17ARTCYwJFKBGhZmtsHnyGxLce4Jl5wd9dRmvZFMTJhs';
+// ============================================================
+
+const app = initializeApp(firebaseConfig);
+const db = getFirestore(app);
+
+const COLORS = ['#1565c0','#c62828','#2e7d32','#f57f17','#6a1b9a','#00838f','#558b2f','#ad1457'];
+const DAYS_KO = ['일','월','화','수','목','금','토'];
+const STORAGE_KEY = 'eden_login_v2';
+
+let studentId = '', data = null, ci = {}, dirty = false;
+let curDate = new Date();
+let calM = { y: curDate.getFullYear(), m: curDate.getMonth() };
+let unsubFn = null;
+
+const fmt = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+const fmtKo = d => `${d.getMonth()+1}월 ${d.getDate()}일 (${DAYS_KO[d.getDay()]})`;
+
+function ddayText(from, exam) {
+  const diff = Math.ceil((new Date(exam+'T00:00:00') - new Date(from+'T00:00:00')) / 86400000);
+  return diff > 0 ? `D-${diff}` : diff === 0 ? 'D-Day' : `D+${Math.abs(diff)}`;
+}
+
+// ===== 학습 분배 알고리즘 =====
+function itemsForDate(subj, dateStr) {
+  const target = new Date(dateStr+'T00:00:00');
+  const start  = new Date(subj.subStart+'T00:00:00');
+  const end    = new Date(subj.subEnd+'T00:00:00');
+  if (target < start || target > end) return null;
+  const rate = subj.rates[target.getDay()] || 0;
+  if (!rate) return null;
+  const total = subj.endNo - subj.startNo + 1;
+  let tw = 0, rw = 0;
+  const d1 = new Date(start);
+  while (d1 <= end) { tw += subj.rates[d1.getDay()]||0; d1.setDate(d1.getDate()+1); }
+  if (!tw) return null;
+  const d2 = new Date(start);
+  while (d2 < target) { rw += subj.rates[d2.getDay()]||0; d2.setDate(d2.getDate()+1); }
+  const from = subj.startNo + Math.round(rw/tw*total);
+  const to   = Math.min(subj.startNo + Math.round((rw+rate)/tw*total) - 1, subj.endNo);
+  if (from > subj.endNo) return null;
+  return { from, to: Math.max(from, to), unit: subj.unit||'강' };
+}
+
+function tasksForDate(dateStr) {
+  if (!data?.subjects) return [];
+  return data.subjects.flatMap((s, i) => {
+    const it = itemsForDate(s, dateStr);
+    if (!it) return [];
+    return [{ key:`${s.id||i}_${dateStr}`, name:s.name, ...it, ci:i }];
+  });
+}
+
+// ===== CSV 한 줄 파싱 (쉼표/따옴표 포함 값 대응) =====
+function parseCSVRow(row) {
+  const cells = [];
+  let cur = '';
+  let inQuotes = false;
+  for (let i = 0; i < row.length; i++) {
+    const ch = row[i];
+    if (inQuotes) {
+      if (ch === '"') {
+        if (row[i+1] === '"') { cur += '"'; i++; }
+        else inQuotes = false;
+      } else cur += ch;
+    } else {
+      if (ch === '"') inQuotes = true;
+      else if (ch === ',') { cells.push(cur); cur = ''; }
+      else cur += ch;
+    }
+  }
+  cells.push(cur);
+  return cells.map(c => c.trim());
+}
+
+// ===== 구글시트에서 자격증명 확인 =====
+async function validateSheet(name, password) {
+  try {
+    const url = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:csv`;
+    const res = await fetch(url);
+    if (!res.ok) throw new Error('sheet fetch failed');
+    const csv = await res.text();
+
+    const rows = csv.trim().split('\n').map(parseCSVRow);
+
+    // 첫 행이 헤더인지 확인 (이름/비번 등 텍스트면 건너뜀)
+    const startIdx = (rows[0]?.[0]?.toLowerCase().includes('이름') || rows[0]?.[0]?.toLowerCase().includes('name')) ? 1 : 0;
+
+    // 숫자 비번이 "281,700"처럼 천단위 구분 쉼표로 내보내지는 경우 대비
+    const pwInput = password.trim().replace(/,/g, '');
+
+    for (let i = startIdx; i < rows.length; i++) {
+      const rowName = (rows[i][0]||'').trim();
+      const rowPw   = (rows[i][1]||'').trim().replace(/,/g, '');
+      if (rowName === name.trim() && rowPw === pwInput) return true;
+    }
+    return false;
+  } catch (e) {
+    console.error('시트 검증 오류:', e);
+    // 시트 접근 실패시 경고 후 Firestore로만 검증
+    return null; // null = 시트 오류
+  }
+}
+
+// ===== Firestore에서 학생 문서 찾기 =====
+async function findStudentDoc(adminId, name) {
+  try {
+    const q = query(
+      collection(db, 'EDEN_MAP_EXAM'),
+      where('config.adminId', '==', adminId),
+      where('config.name', '==', name)
+    );
+    const snap = await getDocs(q);
+    if (snap.empty) return null;
+    return snap.docs[0].id;
+  } catch (e) {
+    console.error('Firestore 검색 오류:', e);
+    return null;
+  }
+}
+
+// ===== 로그인 처리 =====
+window.doLogin = async function() {
+  const adminId  = document.getElementById('loginAdminId').value.trim();
+  const name     = document.getElementById('loginName').value.trim();
+  const password = document.getElementById('loginPw').value.trim();
+  const autoLogin = document.getElementById('autoLogin').checked;
+  const btn = document.getElementById('loginBtn');
+  const errEl = document.getElementById('loginErr');
+
+  errEl.textContent = '';
+  if (!adminId) { errEl.textContent = '학원 코드를 입력하세요'; return; }
+  if (!name)    { errEl.textContent = '이름을 입력하세요'; return; }
+  if (!password){ errEl.textContent = '비밀번호를 입력하세요'; return; }
+
+  btn.disabled = true;
+  btn.textContent = '확인 중...';
+
+  // 1단계: 구글시트 자격증명 검증
+  const sheetResult = await validateSheet(name, password);
+  if (sheetResult === false) {
+    errEl.textContent = '이름 또는 비밀번호가 틀렸습니다';
+    btn.disabled = false; btn.textContent = '로그인';
+    return;
+  }
+  if (sheetResult === null) {
+    errEl.textContent = '⚠️ 시트 연결 오류. 잠시 후 다시 시도하세요';
+    btn.disabled = false; btn.textContent = '로그인';
+    return;
+  }
+
+  // 2단계: Firestore에서 플래너 문서 찾기
+  btn.textContent = '플래너 찾는 중...';
+  const docId = await findStudentDoc(adminId, name);
+  if (!docId) {
+    errEl.textContent = `플래너를 찾을 수 없습니다.\n학원 코드(${adminId})와 이름(${name})을 확인하세요`;
+    btn.disabled = false; btn.textContent = '로그인';
+    return;
+  }
+
+  // 3단계: 자동 로그인 저장
+  if (autoLogin) {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ adminId, name, studentDocId: docId }));
+  }
+
+  // 4단계: 플래너 로드
+  document.getElementById('loginScreen').style.display = 'none';
+  studentId = docId;
+  loadPlanner();
+};
+
+// Enter키 로그인
+['loginAdminId','loginName','loginPw'].forEach(id => {
+  document.getElementById(id).addEventListener('keydown', e => { if(e.key==='Enter') window.doLogin(); });
+});
+
+// ===== 로그아웃 =====
+window.doLogout = function() {
+  if (!confirm('로그아웃 하시겠습니까?')) return;
+  localStorage.removeItem(STORAGE_KEY);
+  if (unsubFn) { unsubFn(); unsubFn = null; }
+  studentId = ''; data = null; ci = {}; dirty = false;
+  document.getElementById('loginAdminId').value = '';
+  document.getElementById('loginName').value = '';
+  document.getElementById('loginPw').value = '';
+  document.getElementById('loginErr').textContent = '';
+  document.getElementById('loginScreen').style.display = 'flex';
+};
+
+// ===== 플래너 로드 =====
+function loadPlanner() {
+  document.getElementById('loading').style.display = 'flex';
+  document.getElementById('loadingMsg').textContent = '플래너 불러오는 중...';
+
+  if (unsubFn) unsubFn();
+
+  unsubFn = onSnapshot(doc(db, 'EDEN_MAP_EXAM', studentId), snap => {
+    if (!snap.exists()) {
+      document.getElementById('loadingMsg').textContent = '플래너를 찾을 수 없습니다';
+      return;
+    }
+    data = snap.data();
+    if (!dirty) ci = JSON.parse(JSON.stringify(data.checkIns || {}));
+    document.getElementById('loading').style.display = 'none';
+    render();
+  });
+}
+
+// ===== 초기화 =====
+async function init() {
+  // 우선순위 1: URL 파라미터 (선생님 직접 링크)
+  const urlId = new URLSearchParams(location.search).get('id');
+  if (urlId) {
+    studentId = urlId;
+    document.getElementById('loading').style.display = 'flex';
+    loadPlanner();
+    return;
+  }
+
+  // 우선순위 2: localStorage 자동 로그인
+  const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
+  if (saved?.studentDocId) {
+    document.getElementById('loading').style.display = 'flex';
+    document.getElementById('loadingMsg').textContent = `${saved.name} 님 자동 로그인 중...`;
+    studentId = saved.studentDocId;
+    loadPlanner();
+    return;
+  }
+
+  // 우선순위 3: 로그인 화면 표시
+  document.getElementById('loading').style.display = 'none';
+  document.getElementById('loginScreen').style.display = 'flex';
+}
+
+// ===== 렌더링 =====
+function render() {
+  if (!data) return;
+  const cfg = data.config || {};
+  document.getElementById('hSeat').textContent = cfg.seat || '-';
+  document.getElementById('hName').textContent = cfg.name || '학생';
+  document.getElementById('hDate').textContent = fmtKo(new Date());
+  if (cfg.examDate) document.getElementById('hDday').textContent = ddayText(fmt(new Date()), cfg.examDate);
+  renderDay();
+  renderCal();
+  renderHist();
+}
+
+function renderDay() {
+  const ds = fmt(curDate);
+  document.getElementById('dateLbl').textContent = fmtKo(curDate);
+  const tasks = tasksForDate(ds);
+  const done = tasks.filter(t => ci[ds]?.[t.key]).length;
+  const pct = tasks.length ? Math.round(done/tasks.length*100) : 0;
+  document.getElementById('pPct').textContent = pct+'%';
+  document.getElementById('pFill').style.width = pct+'%';
+  document.getElementById('pLabel').textContent = `${fmtKo(curDate)} 진도 (${done}/${tasks.length})`;
+
+  const list = document.getElementById('taskList');
+  if (!tasks.length) {
+    list.innerHTML = `<div class="empty"><div class="empty-ico">📚</div><div class="empty-txt">이 날은 학습 계획이 없습니다</div></div>`;
+    return;
+  }
+  list.innerHTML = tasks.map(t => {
+    const checked = !!(ci[ds]?.[t.key]);
+    const timeStr = ci[ds]?.[t.key+'_t'] || '';
+    const color = COLORS[t.ci % COLORS.length];
+    return `<div class="task-card">
+      <div class="task-subj">
+        <div class="subj-dot" style="background:${color}"></div>
+        <span class="subj-name">${t.name}</span>
+      </div>
+      <div class="task-row${checked?' checked':''}" onclick="toggleCheck('${ds}','${t.key}',this)">
+        <div class="chk">✓</div>
+        <div class="task-body">
+          <div class="task-range">${t.from}~${t.to}${t.unit}</div>
+          ${timeStr ? `<div class="task-time">완료: ${timeStr}</div>` : ''}
+        </div>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+window.toggleCheck = function(ds, key, el) {
+  if (!ci[ds]) ci[ds] = {};
+  const was = !!ci[ds][key];
+  ci[ds][key] = !was;
+  if (!was) {
+    const n = new Date();
+    ci[ds][key+'_t'] = `${n.getHours()}:${String(n.getMinutes()).padStart(2,'0')}`;
+  } else {
+    delete ci[ds][key+'_t'];
+  }
+  dirty = true;
+  el.classList.toggle('checked', !was);
+  const tbody = el.querySelector('.task-body');
+  let timeEl = tbody.querySelector('.task-time');
+  if (!was) {
+    const n = new Date();
+    const ts = `${n.getHours()}:${String(n.getMinutes()).padStart(2,'0')}`;
+    if (!timeEl) { timeEl = document.createElement('div'); timeEl.className='task-time'; tbody.appendChild(timeEl); }
+    timeEl.textContent = `완료: ${ts}`;
+  } else {
+    if (timeEl) timeEl.remove();
+  }
+  const tasks = tasksForDate(ds);
+  const done = tasks.filter(t => ci[ds]?.[t.key]).length;
+  const pct = tasks.length ? Math.round(done/tasks.length*100) : 0;
+  document.getElementById('pPct').textContent = pct+'%';
+  document.getElementById('pFill').style.width = pct+'%';
+  document.getElementById('pLabel').textContent = `${fmtKo(curDate)} 진도 (${done}/${tasks.length})`;
+};
+
+// ===== 달력 =====
+function renderCal() {
+  const { y, m } = calM;
+  document.getElementById('monthLbl').textContent = `${y}년 ${m+1}월`;
+  const examDate = data?.config?.examDate;
+  const first = new Date(y, m, 1), last = new Date(y, m+1, 0);
+  const todayStr = fmt(new Date());
+  let cells = [];
+  for (let i=0; i<first.getDay(); i++) { const d=new Date(y,m,1-(first.getDay()-i)); cells.push({d,other:true}); }
+  for (let d=1; d<=last.getDate(); d++) cells.push({d:new Date(y,m,d),other:false});
+  while (cells.length%7) { const lc=cells[cells.length-1].d,nx=new Date(lc); nx.setDate(nx.getDate()+1); cells.push({d:nx,other:true}); }
+
+  document.getElementById('calBody').innerHTML = cells.map(({d,other}) => {
+    const ds = fmt(d);
+    const isToday = ds === todayStr;
+    const tasks = other ? [] : tasksForDate(ds);
+    const done = tasks.filter(t => ci[ds]?.[t.key]).length;
+    const total = tasks.length;
+    const pct = total ? done/total*100 : 0;
+    const dd = examDate && !other ? ddayText(ds, examDate) : '';
+    const color = d.getDay()===0?'#ef5350':d.getDay()===6?'#42a5f5':'inherit';
+    return `<div class="cal-day${other?' other':''}${isToday?' is-today':''}" onclick="calClick('${ds}')">
+      <div class="cal-num" style="color:${color}">${d.getDate()}</div>
+      ${dd&&!other?`<div class="cal-dday">${dd}</div>`:''}
+      ${total?`<div class="cal-pbar"><div class="cal-pfill" style="width:${pct}%"></div></div><div class="cal-cnt">${done}/${total}</div>`:''}
+    </div>`;
+  }).join('');
+}
+
+window.calClick = function(ds) {
+  curDate = new Date(ds+'T00:00:00');
+  tab('today', document.querySelector('.nav-tab'));
+};
+window.shiftMonth = function(d) {
+  calM.m += d;
+  if (calM.m > 11) { calM.m=0; calM.y++; }
+  if (calM.m < 0)  { calM.m=11; calM.y--; }
+  renderCal();
+};
+
+// ===== 기록 =====
+function renderHist() {
+  const cfg = data?.config;
+  if (!cfg) return;
+  const start = new Date(cfg.startDate+'T00:00:00');
+  const now = new Date();
+  const end = now < new Date(cfg.examDate+'T00:00:00') ? now : new Date(cfg.examDate+'T00:00:00');
+  const todayStr = fmt(new Date());
+  const rows = [];
+  for (const dc = new Date(start); dc <= end; dc.setDate(dc.getDate()+1)) {
+    const ds = fmt(new Date(dc));
+    const tasks = tasksForDate(ds);
+    if (tasks.length) rows.push({ ds, d: new Date(dc), tasks });
+  }
+  rows.reverse();
+
+  if (!rows.length) {
+    document.getElementById('histList').innerHTML = `<div class="empty"><div class="empty-ico">📖</div><div class="empty-txt">아직 기록이 없습니다</div></div>`;
+    return;
+  }
+  document.getElementById('histList').innerHTML = rows.map(({ds, d, tasks}) => {
+    const done = tasks.filter(t => ci[ds]?.[t.key]).length;
+    const total = tasks.length;
+    const pct = Math.round(done/total*100);
+    const isToday = ds === todayStr;
+    const future = ds > todayStr;
+    const color = future ? '#9e9e9e' : done===total ? '#2e7d32' : done>0 ? '#f57f17' : '#e53935';
+    const status = future ? '예정' : done===total ? '완료 ✓' : done>0 ? `${done}/${total}` : '미완료';
+    return `<div class="hist-card" onclick="calClick('${ds}')">
+      <div class="hist-top">
+        <span class="hist-date">${fmtKo(d)}${isToday?' 📍':''}</span>
+        <span class="hist-status" style="color:${color}">${status}</span>
+      </div>
+      <div class="hist-bar-bg"><div class="hist-bar-fill" style="width:${pct}%;background:${color}"></div></div>
+      <div class="hist-tags">
+        ${tasks.map(t => {
+          const checked = !!(ci[ds]?.[t.key]);
+          return `<span class="hist-tag" style="background:${checked?'#e8f5e9':'#fff3e0'};color:${checked?'#2e7d32':'#e65100'};border:1px solid ${checked?'#a5d6a7':'#ffcc80'}">${t.name}: ${t.from}~${t.to}${t.unit}</span>`;
+        }).join('')}
+      </div>
+    </div>`;
+  }).join('');
+}
+
+// ===== 저장 =====
+window.saveAll = async function() {
+  if (!dirty) { toast('변경사항이 없습니다'); return; }
+  const btn = document.getElementById('saveBtn');
+  btn.disabled = true; btn.textContent = '저장 중...';
+  try {
+    await updateDoc(doc(db, 'EDEN_MAP_EXAM', studentId), { checkIns: ci });
+    dirty = false;
+    toast('저장 완료! ✓');
+    renderCal(); renderHist();
+  } catch(e) { toast('저장 실패. 다시 시도해주세요'); console.error(e); }
+  finally { btn.disabled=false; btn.textContent='저장하기'; }
+};
+
+// ===== 탭 / 네비 =====
+window.tab = function(name, el) {
+  document.querySelectorAll('.nav-tab').forEach(t => t.classList.remove('on'));
+  el.classList.add('on');
+  document.querySelectorAll('.sec').forEach(s => s.classList.remove('on'));
+  document.getElementById('sec-'+name).classList.add('on');
+  if (name==='cal') renderCal();
+  if (name==='hist') renderHist();
+  if (name==='today') renderDay();
+};
+window.shiftDay = function(d) { curDate.setDate(curDate.getDate()+d); renderDay(); };
+window.gotoToday = function() { curDate = new Date(); renderDay(); };
+
+function toast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 2500);
+}
+
+init();
+</script>
+</body>
+</html>
